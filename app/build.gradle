@@ -1,0 +1,57 @@
+plugins { id 'com.android.application' }
+
+def releaseSigning = [
+    storeFile: System.getenv('GIGAVIEW_KEYSTORE'),
+    storePassword: System.getenv('GIGAVIEW_STORE_PASSWORD'),
+    keyAlias: System.getenv('GIGAVIEW_KEY_ALIAS'),
+    keyPassword: System.getenv('GIGAVIEW_KEY_PASSWORD')
+]
+def releaseSigningReady = releaseSigning.values().every { it != null && !it.isEmpty() }
+
+android {
+    namespace 'org.gigaview.android'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'org.gigaview.android'
+        minSdk 26
+        targetSdk 35
+        versionCode 3
+        versionName '1.2'
+        testInstrumentationRunner 'org.gigaview.android.ViewerInstrumentation'
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    sourceSets { androidTest.java.srcDir 'src/test/java' }
+    signingConfigs {
+        release {
+            if (releaseSigningReady) {
+                storeFile rootProject.file(releaseSigning.storeFile)
+                storePassword releaseSigning.storePassword
+                keyAlias releaseSigning.keyAlias
+                keyPassword releaseSigning.keyPassword
+                storeType 'PKCS12'
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            debuggable false
+            signingConfig signingConfigs.release
+        }
+    }
+    lint { abortOnError true }
+}
+
+def verifyReleaseSigning = tasks.register('verifyReleaseSigningInputs') {
+    doLast {
+        if (!releaseSigningReady) {
+            throw new GradleException('Release signing requires GIGAVIEW_KEYSTORE, GIGAVIEW_STORE_PASSWORD, GIGAVIEW_KEY_ALIAS and GIGAVIEW_KEY_PASSWORD. Source .signing/credentials.env or provide them in your environment.')
+        }
+        if (!rootProject.file(releaseSigning.storeFile).isFile()) {
+            throw new GradleException('The configured release keystore does not exist.')
+        }
+    }
+}
+tasks.configureEach {
+    if (name == 'preReleaseBuild') dependsOn verifyReleaseSigning
+}
